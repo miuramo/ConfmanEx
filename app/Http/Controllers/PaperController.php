@@ -371,7 +371,7 @@ class PaperController extends Controller
                 }
             }
             if (!$sub->booth) { // is null
-                $sub->booth = sprintf("%03d", $sub->paper->id);
+                $sub->booth = sprintf("cat%1d_pid%03d", $sub->category_id, $sub->paper->id);
             }
             $ret[$sub->booth] = $rret;
         }
