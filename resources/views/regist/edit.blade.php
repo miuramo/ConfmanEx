@@ -78,7 +78,7 @@
 
     </div>
     <div class="py-2 px-6">
-        <livewire:regist-check :regid="$regid" />
+        <livewire:regist-check :regid="$regid" :token="$token" />
     </div>
     <div class="pt-8 px-6 pb-6">
         <x-element.linkbutton href="{{ route('regist.index') }}" color="orange"

@@ -139,6 +139,10 @@ class RegistController extends Controller
         return view('regist.entry');
     }
 
+    /**
+     * スポンサー向け参加登録URLまたは管理者による代理入力から編集画面にはいると、tokenが設定される。
+     * tokenが設定されていると、RegistCheckコンポーネントのdoregistでの期限チェックがスキップされる。
+     */
     public function edit($id, $token = null)
     {
         if (!is_numeric($id)) {
@@ -162,7 +166,7 @@ class RegistController extends Controller
         if ($with_token || auth()->user()->can('can_edit_registration', $reg)) {
             $reg->valid = false; // 編集開始時点で無効にする
             $reg->save();
-            return view('regist.edit', ['regist' => $reg])->with('regid', $id)->with('reg', $reg);
+            return view('regist.edit', ['regist' => $reg])->with('regid', $id)->with('reg', $reg)->with('token', $token);
         } else {
             return redirect()->route('regist.index')->with('feedback.error', '現在は参加登録の編集はできません。');
         }

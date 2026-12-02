@@ -12,6 +12,7 @@ class RegistCheck extends Component
     public $errors = ['まだチェックされていません。入力内容チェックを行ってください。'];
     public $reg_early_limit;
     public $is_early = false;
+    public $token = null; // 編集トークンが設定されている場合、期限チェックをスキップするかの判定に使用する
     public function render()
     {
         $this->check();
@@ -57,8 +58,11 @@ class RegistCheck extends Component
             ? $user->can('is_now_early') || $user->can('is_now_late')
             : $user->can('can_edit_registration', $regobj);
 
-        if (!$is_admin && !$can_complete) {
-            return redirect()->route('regist.index')->with('feedback.error', '現在は参加登録を完了できません。');
+        if ($this->token === $regobj->token()) { // 編集トークンが一致している場合、期限チェックをスキップする
+        } else {
+            if (!$is_admin && !$can_complete) {
+                return redirect()->route('regist.index')->with('feedback.error', '現在は参加登録を完了できません。');
+            }
         }
 
         $this->errors = array_values(array_filter($regobj->check(), function ($value) {
