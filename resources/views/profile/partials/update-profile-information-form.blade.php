@@ -34,6 +34,12 @@
             <x-text-input id="email" name="email" type="email" class="mt-1 block w-full" :value="old('email', $user->email)" required autocomplete="username" />
             <x-input-error class="mt-2" :messages="$errors->get('email')" />
 
+            @if ($user->pending_email)
+                <p class="mt-2 text-sm text-amber-600 dark:text-amber-400">
+                    {{ $user->pending_email }} 宛に確認リンクを送信しました。確認が完了するまで、現在のメールアドレスは変更されません。
+                </p>
+            @endif
+
             @if ($user instanceof \Illuminate\Contracts\Auth\MustVerifyEmail && ! $user->hasVerifiedEmail())
                 <div>
                     <p class="text-sm mt-2 text-gray-800 dark:text-gray-200">

@@ -3,12 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
-use App\Mail\Submitted;
 use App\Models\Paper;
+use App\Notifications\VerifyEmailChange;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Redirect;
+use Illuminate\Support\Facades\URL;
 use Illuminate\View\View;
 
 class ProfileController extends Controller
@@ -29,16 +31,40 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
-        $request->user()->fill($request->validated());
+        $user = $request->user();
+        $validated = $request->validated();
+        $user->fill([
+            'name' => $validated['name'],
+            'affil' => $validated['affil'],
+        ]);
 
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
+        $emailChanged = $validated['email'] !== $user->email;
+        if ($emailChanged) {
+            $user->pending_email = $validated['email'];
+        } else {
+            $user->pending_email = null;
         }
 
-        $request->user()->save();
+        $user->save();
 
-        // もし、Paperの数が0だったら、メッセージを表示したり、直接リダイレクトしてあげるとよいとおもう
-        return Redirect::route('profile.edit')->with('status', 'profile-updated')->with('feedback.success', 'アカウント情報を更新しました。投稿情報を作成するには、ナビゲーションリンク↑↑の「新規投稿」をおしてください。');
+        if ($emailChanged) {
+            $verificationUrl = URL::temporarySignedRoute(
+                'email.change.verify',
+                now()->addMinutes(60),
+                ['id' => $user->id, 'hash' => sha1($user->pending_email)]
+            );
+
+            Notification::route('mail', $user->pending_email)
+                ->notify(new VerifyEmailChange($verificationUrl));
+
+            $message = 'アカウント情報を更新しました。新しいメールアドレスに確認リンクを送信しました。リンクを開くまでメールアドレスは変更されません。';
+        } else {
+            $message = 'アカウント情報を更新しました。投稿情報を作成するには、ナビゲーションリンク↑↑の「新規投稿」をおしてください。';
+        }
+
+        return Redirect::route('profile.edit')
+            ->with('status', 'profile-updated')
+            ->with('feedback.success', $message);
     }
 
     /**
