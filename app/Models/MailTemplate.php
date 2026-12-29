@@ -352,16 +352,49 @@ class MailTemplate extends Model
     }
 
     /**
-     * 査読担当があるのに、まだ査読用ファイルをダウンロードしていないユーザ
+     * ZIPまたは対象カテゴリの全担当論文PDFへのアクセス履歴がない査読担当者
      */
     public static function mt_notdownloaded(int $catid): Collection
     {
-        // 査読用ファイルをダウンロードしたユーザ
-        // TODO: review_downzipのパラメータに、catidをいれる
-        $downus = LogAccess::where('url', 'like', "/review_downzip/{$catid}%")->pluck("uid", "id")->toArray();
-        // カテゴリ catid の査読担当者のうち、ダウンロードしたユーザ以外
-        $notrevus = Review::where('category_id', $catid)->whereNotIn('user_id', $downus)->pluck("user_id", "id")->toArray();
-        return User::whereIn('id', $notrevus)->get();
+        // 対象カテゴリの査読割り当てと担当論文のPDFを取得
+        $reviews = Review::with('paper:id,pdf_file_id')->where('category_id', $catid)->get();
+        $reviewerIds = $reviews->pluck('user_id')->filter()->unique()->values();
+
+        // 対象カテゴリのZIPへのアクセス履歴
+        $downus = LogAccess::where(function ($query) use ($catid) {
+            $query->where('url', "/review_downzip/{$catid}")
+                ->orWhere('url', 'like', "/review_downzip/{$catid}?%");
+        })->pluck('uid')->all();
+
+        // 担当者ごとに担当論文のPDF IDを対応付ける
+        $reviewerFiles = [];
+        foreach ($reviews as $review) {
+            if ($review->paper?->pdf_file_id) {
+                $reviewerFiles[$review->user_id][$review->paper->pdf_file_id] = true;
+            }
+        }
+
+        // アクセス済みの担当PDFを除き、未アクセスのPDFを残す
+        $logs = LogAccess::whereIn('uid', $reviewerIds)
+            ->where('method', 'GET')
+            ->where('url', 'like', '/file/%/show%')
+            ->cursor();
+        foreach ($logs as $log) {
+            if (preg_match('~^/file/([0-9]+)/show(?:/[^/?]+)?(?:\?.*)?$~', $log->url, $matches)
+                && isset($reviewerFiles[$log->uid][$matches[1]])) {
+                unset($reviewerFiles[$log->uid][$matches[1]]);
+            }
+        }
+
+        // PDFが1件以上あり、すべてにアクセス済みの担当者を追加する
+        foreach ($reviewerFiles as $uid => $files) {
+            if (count($files) === 0) {
+                $downus[] = $uid;
+            }
+        }
+
+        // ZIPまたは全担当PDFへのアクセスが済んでいない担当者を返す
+        return User::whereIn('id', $reviewerIds)->whereNotIn('id', $downus)->get();
     }
     /**
      * 査読未完了

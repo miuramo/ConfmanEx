@@ -4,6 +4,8 @@ namespace Tests\Unit;
 
 use App\Models\Category;
 use App\Models\Contact;
+use App\Models\LogAccess;
+use App\Models\MailTemplate;
 use App\Models\Paper;
 use App\Models\RevConflict;
 use App\Models\Review;
@@ -20,6 +22,76 @@ use Illuminate\Support\Facades\Log;
 
 class ReviewTest extends TestCase
 {
+    public function test_notdownloaded_includes_individual_assigned_pdfs(): void
+    {
+        $paper = Paper::create(['category_id' => 1, 'pdf_file_id' => 9001]);
+        Paper::create(['category_id' => 1, 'pdf_file_id' => 9002]);
+        $otherCategory = Paper::create(['category_id' => 2, 'pdf_file_id' => 9003]);
+        $users = User::factory()->count(10)->create();
+
+        foreach ($users as $user) {
+            Review::create(['user_id' => $user->id, 'paper_id' => $paper->id, 'category_id' => 1]);
+        }
+        Review::create(['user_id' => $users[3]->id, 'paper_id' => $otherCategory->id, 'category_id' => 2]);
+
+        foreach ([
+            [$users[0], '/file/9001/show/abcdefgh'],
+            [$users[1], '/file/9001/show?download=1'],
+            [$users[2], '/review_downzip/1?download=1'],
+            [$users[3], '/file/9003/show/abcdefgh'],
+            [$users[4], '/file/9002/show/abcdefgh'],
+            [$users[5], '/review_downzip/10'],
+            [$users[6], '/file/9001/showextra'],
+            [$users[7], '/file/90010/show/abcdefgh'],
+            [$users[8], '/review_downzip/1'],
+        ] as [$user, $url]) {
+            LogAccess::create(['uid' => $user->id, 'url' => $url, 'method' => 'GET']);
+        }
+        LogAccess::create(['uid' => $users[9]->id, 'url' => '/file/9001/show/abcdefgh', 'method' => 'POST']);
+
+        $actual = MailTemplate::mt_notdownloaded(1)->modelKeys();
+        sort($actual);
+        $expected = $users->slice(3, 5)->push($users[9])->modelKeys();
+        sort($expected);
+        $this->assertSame($expected, $actual);
+        $this->assertNotContains($users[3]->id, MailTemplate::mt_notdownloaded(2)->modelKeys());
+    }
+
+    public function test_notdownloaded_requires_all_assigned_pdfs_or_zip(): void
+    {
+        $first = Paper::create(['category_id' => 1, 'pdf_file_id' => 9101]);
+        $second = Paper::create(['category_id' => 1, 'pdf_file_id' => 9102]);
+        $withoutPdf = Paper::create(['category_id' => 1]);
+        $otherCategory = Paper::create(['category_id' => 2, 'pdf_file_id' => 9103]);
+        $users = User::factory()->count(5)->create();
+
+        foreach ($users->take(4) as $user) {
+            foreach ([$first, $second] as $paper) {
+                Review::create(['user_id' => $user->id, 'paper_id' => $paper->id, 'category_id' => 1]);
+            }
+        }
+        Review::create(['user_id' => $users[4]->id, 'paper_id' => $withoutPdf->id, 'category_id' => 1]);
+        Review::create(['user_id' => $users[1]->id, 'paper_id' => $otherCategory->id, 'category_id' => 2]);
+
+        foreach ([
+            [$users[0], '/file/9101/show/abcdefgh'],
+            [$users[0], '/file/9101/show/abcdefgh?again=1'],
+            [$users[1], '/file/9101/show/abcdefgh'],
+            [$users[1], '/file/9102/show/abcdefgh'],
+            [$users[2], '/review_downzip/1'],
+            [$users[3], '/file/9101/show/abcdefgh'],
+            [$users[3], '/file/9103/show/abcdefgh'],
+        ] as [$user, $url]) {
+            LogAccess::create(['uid' => $user->id, 'url' => $url, 'method' => 'GET']);
+        }
+
+        $actual = MailTemplate::mt_notdownloaded(1)->modelKeys();
+        sort($actual);
+        $expected = [$users[0]->id, $users[3]->id, $users[4]->id];
+        sort($expected);
+        $this->assertSame($expected, $actual);
+        $this->assertContains($users[1]->id, MailTemplate::mt_notdownloaded(2)->modelKeys());
+    }
 
     public function test_paper_submit(): void
     {
