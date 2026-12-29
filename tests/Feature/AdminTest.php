@@ -25,7 +25,7 @@ class AdminTest extends TestCase
         }
     }
 
-    public function admin_can_see_admin_crud()
+    public function test_admin_can_see_admin_crud()
     {
         // echo "*********** test1\n";
         $user = self::$users[0];
@@ -43,7 +43,7 @@ class AdminTest extends TestCase
 
     }
 
-    public function admin_can_post_admin_crudpost()
+    public function test_admin_can_post_admin_crudpost()
     {
         // echo "*********** test2\n";
 

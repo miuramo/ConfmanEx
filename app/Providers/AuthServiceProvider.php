@@ -216,5 +216,14 @@ class AuthServiceProvider extends ServiceProvider
             if ($user->can('is_now_early')) return true; // 通常でも、早期期間であれば修正可能にする
             return $user->can('is_now_late'); // 通常登録は通常申込期限内のみ編集可能。つまり、late期限以前であれば編集可能
         });
+
+        Gate::define('can_delete_registration', function ($user, $reg) {
+            if (!$user->can('can_edit_registration', $reg)) {
+                return false;
+            }
+            return $reg->isearly
+                ? $user->can('is_now_early')
+                : $user->can('is_now_late');
+        });
     }
 }
